@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Mi Blog - Portfolio (Borrador)</title>
+  <link rel="stylesheet" href="/assets/css/style.css">
+  <!-- Plyr CSS para el reproductor de audio -->
+  <link rel="stylesheet" href="https://cdn.plyr.io/4.0.21/plyr.css" />
+</head>
+<body>
+  <header class="hero">
+    <div class="hero-inner">
+      <div class="hero-text">
+        <h1>Portfolio — Daniel</h1>
+        <p>Bienvenido. Este es un borrador de la página. La imagen de portada y los medios se cargan desde tu carpeta de Google Drive.</p>
+        <p class="small">Si no ves la imagen o el audio, revisa que hayas sustituido los placeholders en <code>assets/media.js</code> con los FILE_ID reales de Drive.</p>
+      </div>
+      <div class="hero-image">
+        <!-- Imagen de portada desde Google Drive (reemplaza REPLACE_IMAGE_FILE_ID con tu FILE_ID) -->
+        <img id="cover" loading="lazy" alt="Portada" src="https://drive.google.com/uc?export=download&id=REPLACE_IMAGE_FILE_ID">
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section id="about">
+      <h2>Sobre mí</h2>
+      <div class="markdown">
+        <!-- Contenido convertido del Google Doc: _about.md -->
+        <p>Aquí irá el contenido de tu Google Doc convertido a Markdown. Ver <a href="about.md">about.md</a> para editarlo.</p>
+      </div>
+    </section>
+
+    <section id="media">
+      <h2>Medios</h2>
+      <p>Audios y vídeos cargados desde Google Drive (uso fetch+blob para mejorar compatibilidad).</p>
+
+      <div id="audios" class="media-list">
+        <!-- reproductores se inyectarán aquí -->
+      </div>
+
+      <div id="videos" class="media-list">
+        <!-- iframes con /preview para vídeos -->
+      </div>
+
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p>Repositorio: <a href="https://github.com/Daniel-ESM/MI-BLOG">Daniel-ESM/MI-BLOG</a> — rama <code>feature/portfolio-daniel</code></p>
+  </footer>
+
+  <!-- media config (rellena con tus FILE_IDs) -->
+  <script src="/assets/media.js"></script>
+
+  <!-- Plyr JS -->
+  <script src="https://cdn.plyr.io/4.0.21/plyr.polyfilled.js"></script>
+
+  <!-- Script que crea reproductores a partir de los FILE_IDs y usa fetch+blob -->
+  <script>
+    (function(){
+      // MEDIA viene de /assets/media.js
+      if(typeof MEDIA === 'undefined') {
+        console.warn('assets/media.js no encontrado o MEDIA no definido');
+        return;
+      }
+
+      const audiosContainer = document.getElementById('audios');
+      const videosContainer = document.getElementById('videos');
+      const cover = document.getElementById('cover');
+
+      // set cover image if provided
+      if(MEDIA.imageId && cover) {
+        cover.src = `https://drive.google.com/uc?export=download&id=${MEDIA.imageId}`;
+      }
+
+      // Helper: crea elemento de audio usando fetch+blob
+      async function createAudioPlayer(fileId, title) {
+        const wrapper = document.createElement('div');
+        wrapper.className = 'media-item';
+        const label = document.createElement('div');
+        label.className = 'media-title';
+        label.textContent = title || 'Audio';
+        wrapper.appendChild(label);
+
+        const audio = document.createElement('audio');
+        audio.setAttribute('controls', '');
+        audio.setAttribute('preload', 'none');
+        audio.id = 'audio-' + Math.random().toString(36).substr(2,9);
+
+        const source = document.createElement('source');
+        source.type = 'audio/mpeg';
+        audio.appendChild(source);
+        wrapper.appendChild(audio);
+
+        // button to try play (user must interact to allow audio in most browsers)
+        const btn = document.createElement('button');
+        btn.textContent = 'Cargar y reproducir';
+        btn.className = 'btn-load';
+        btn.addEventListener('click', async () => {
+          btn.disabled = true;
+          btn.textContent = 'Cargando...';
+          try {
+            const downloadUrl = `https://docs.google.com/uc?export=download&id=${fileId}`;
+            const resp = await fetch(downloadUrl);
+            if(!resp.ok) throw new Error('Network response not OK ' + resp.status);
+            const blob = await resp.blob();
+            const blobUrl = URL.createObjectURL(blob);
+            source.src = blobUrl;
+            audio.load();
+            // initialize Plyr for this audio element
+            new Plyr(audio, {controls: ['play','progress','current-time','mute','volume']});
+            btn.style.display = 'none';
+          } catch(err) {
+            console.warn('No se pudo cargar audio desde Drive:', err);
+            const link = document.createElement('a');
+            link.href = `https://docs.google.com/uc?export=download&id=${fileId}`;
+            link.target = '_blank';
+            link.rel = 'noopener';
+            link.textContent = 'Descargar audio (fallback)';
+            wrapper.appendChild(link);
+            btn.disabled = false;
+            btn.textContent = 'Cargar y reproducir';
+          }
+        });
+        wrapper.appendChild(btn);
+
+        return wrapper;
+      }
+
+      // create audio players
+      if(Array.isArray(MEDIA.audios)){
+        MEDIA.audios.forEach((a, idx) => {
+          const title = a.title || `Audio ${idx+1}`;
+          const fileId = a.fileId || a; // support two formats
+          const node = createAudioPlayer(fileId, title);
+          audiosContainer.appendChild(node);
+        });
+      }
+
+      // create video iframes (preview) lazily
+      if(Array.isArray(MEDIA.videos)){
+        MEDIA.videos.forEach((v, idx) => {
+          const vwrap = document.createElement('div');
+          vwrap.className = 'media-item video-item';
+          const title = document.createElement('div');
+          title.className = 'media-title';
+          title.textContent = v.title || `Video ${idx+1}`;
+          vwrap.appendChild(title);
+
+          const iframe = document.createElement('iframe');
+          iframe.loading = 'lazy';
+          iframe.width = '560';
+          iframe.height = '315';
+          iframe.allow = 'autoplay; encrypted-media';
+          iframe.src = `https://drive.google.com/file/d/${v.fileId}/preview`;
+          vwrap.appendChild(iframe);
+          videosContainer.appendChild(vwrap);
+        });
+      }
+
+    })();
+  </script>
+
+</body>
+</html>
